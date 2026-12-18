@@ -23,7 +23,7 @@ var diffKey="normal";
 
 var W=420,H=760,SCALE=1,DPR=1;   // logical W/H, px-per-logical-unit
 var state="ready";               // ready | playing | paused | over
-var best=1,prevBest=1,runSeq=0,records=[],soundOn=true,bgmOn=true;
+var best=1,prevBest=1,runSeq=0,records=[],soundOn=true,bgmOn=true,vibrationOn=true;
 var player,platforms,particles,debris,floaters;
 var scrollDist,floor,hp,invuln,shake,timeMs,elapsed,runTime,landings,platSeq,lastType,toastTimer,startRamp;
 

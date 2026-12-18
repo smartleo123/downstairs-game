@@ -117,10 +117,12 @@ document.getElementById("pauseBtn").addEventListener("click",function(){
 });
 var soundBtn=document.getElementById("soundBtn");
 var bgmToggles=[document.getElementById("bgmToggle"),document.getElementById("bgmTogglePause")];
-var sfxToggle=document.getElementById("sfxToggle");
+var sfxToggles=[document.getElementById("sfxToggle"),document.getElementById("sfxTogglePause")];
+var vibToggles=[document.getElementById("vibToggle"),document.getElementById("vibTogglePause")];
 function syncToggles(){
   bgmToggles.forEach(function(b){b.setAttribute("aria-checked",bgmOn?"true":"false");});
-  sfxToggle.setAttribute("aria-checked",soundOn?"true":"false");
+  sfxToggles.forEach(function(b){b.setAttribute("aria-checked",soundOn?"true":"false");});
+  vibToggles.forEach(function(b){b.setAttribute("aria-checked",vibrationOn?"true":"false");});
   soundBtn.textContent=soundOn?"♪":"✕";
   soundBtn.classList.toggle("off",!soundOn);
   soundBtn.setAttribute("aria-pressed",soundOn?"true":"false");
@@ -134,10 +136,19 @@ function setSfx(on){
   soundOn=on;syncToggles();
   if(on){recoverAudio(true);tone(523,659,0.09,"sine",0.05);}
 }
+function setVibration(on){
+  vibrationOn=on;syncToggles();
+  if(on)buzz(25);   /* confirm on Android; safe no-op where unsupported (iOS Safari) */
+}
 bgmToggles.forEach(function(b){
   b.addEventListener("click",function(){setBgm(!bgmOn);});
 });
-sfxToggle.addEventListener("click",function(){setSfx(!soundOn);});
+sfxToggles.forEach(function(b){
+  b.addEventListener("click",function(){setSfx(!soundOn);});
+});
+vibToggles.forEach(function(b){
+  b.addEventListener("click",function(){setVibration(!vibrationOn);});
+});
 soundBtn.addEventListener("click",function(){setSfx(!soundOn);});
 syncToggles();
 setDiffUI(diffKey);

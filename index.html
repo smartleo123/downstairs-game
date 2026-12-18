@@ -25,7 +25,7 @@
     </div>
     <div class="iconbtns">
       <button class="iconbtn" id="pauseBtn" aria-label="暫停或繼續">❚❚</button>
-      <button class="iconbtn" id="soundBtn" aria-label="音效與震動開關" aria-pressed="true">♪</button>
+      <button class="iconbtn" id="soundBtn" aria-label="音效開關" aria-pressed="true">♪</button>
     </div>
   </div>
 
@@ -45,10 +45,13 @@
         </div>
         <div class="settings">
           <button class="toggle" id="bgmToggle" role="switch" aria-checked="true" aria-label="背景音樂開關">
-            <span class="tlab">背景音樂</span><span class="switch" aria-hidden="true"></span>
+            <span class="tlab">音樂</span><span class="switch" aria-hidden="true"></span>
           </button>
-          <button class="toggle" id="sfxToggle" role="switch" aria-checked="true" aria-label="音效與震動開關">
-            <span class="tlab">音效震動</span><span class="switch" aria-hidden="true"></span>
+          <button class="toggle" id="sfxToggle" role="switch" aria-checked="true" aria-label="音效開關">
+            <span class="tlab">音效</span><span class="switch" aria-hidden="true"></span>
+          </button>
+          <button class="toggle" id="vibToggle" role="switch" aria-checked="true" aria-label="震動開關">
+            <span class="tlab">震動</span><span class="switch" aria-hidden="true"></span>
           </button>
         </div>
         <button class="playbtn" id="startBtn">開始下降</button>
@@ -62,7 +65,13 @@
         <div class="rule"></div>
         <div class="settings">
           <button class="toggle" id="bgmTogglePause" role="switch" aria-checked="true" aria-label="背景音樂開關">
-            <span class="tlab">背景音樂</span><span class="switch" aria-hidden="true"></span>
+            <span class="tlab">音樂</span><span class="switch" aria-hidden="true"></span>
+          </button>
+          <button class="toggle" id="sfxTogglePause" role="switch" aria-checked="true" aria-label="音效開關">
+            <span class="tlab">音效</span><span class="switch" aria-hidden="true"></span>
+          </button>
+          <button class="toggle" id="vibTogglePause" role="switch" aria-checked="true" aria-label="震動開關">
+            <span class="tlab">震動</span><span class="switch" aria-hidden="true"></span>
           </button>
         </div>
         <button class="playbtn" id="resumeBtn">繼續下降</button>

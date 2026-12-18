@@ -154,7 +154,7 @@ function noise(dur,vol,freq){
   g.gain.exponentialRampToValueAtTime(0.0001,AC.currentTime+dur);
   src.connect(f);f.connect(g);g.connect(AC.destination);src.start();
 }
-function buzz(pat){if(soundOn&&navigator.vibrate){try{navigator.vibrate(pat);}catch(e){}}}
+function buzz(pat){if(vibrationOn&&navigator.vibrate){try{navigator.vibrate(pat);}catch(e){}}}
 var sfx={
   land:function(hard){noise(0.09,hard?0.16:0.09,hard?520:760);tone(hard?92:118,52,0.1,"triangle",0.07);},
   hurt:function(){tone(320,60,0.28,"sawtooth",0.09);noise(0.18,0.14,2400);buzz([60,40,90]);},

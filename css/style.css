@@ -114,11 +114,11 @@ canvas{display:block;width:100%;height:100%}
 .playbtn:active{transform:translateY(4px);box-shadow:0 2px 0 #7c2a12,0 8px 16px rgba(0,0,0,.55)}
 .playbtn.alt{background:linear-gradient(180deg,#39424c,#242c34);border-color:#4c5865;box-shadow:0 6px 0 #12161b,0 16px 30px rgba(0,0,0,.55)}
 .playbtn.alt:active{box-shadow:0 2px 0 #12161b}
-.settings{display:flex;gap:8px;margin:14px 0 2px}
+.settings{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0 2px}
 .toggle{
-  flex:1;min-width:0;min-height:50px;cursor:pointer;border-radius:10px;
-  display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 11px;
-  background:#0d1116;border:1px solid var(--line);color:var(--ink);font-family:inherit;text-align:left;
+  min-width:0;min-height:58px;cursor:pointer;border-radius:10px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:8px 4px;
+  background:#0d1116;border:1px solid var(--line);color:var(--ink);font-family:inherit;text-align:center;
 }
 .toggle:active{transform:translateY(1px)}
 .toggle .tlab{font-size:13.5px;font-weight:900;letter-spacing:.05em;line-height:1.3;white-space:nowrap}
@@ -139,7 +139,7 @@ kbd{font-family:"Barlow Condensed",sans-serif;background:#222a33;border:1px soli
   .card{padding:16px 20px 14px}.card h1{font-size:26px}
   .card p{margin:6px 0;font-size:13px;line-height:1.6}
   .diff{margin-top:10px}.diff button{min-height:42px}
-  .settings{margin-top:10px}.toggle{min-height:44px}
+  .settings{margin-top:10px}.toggle{min-height:52px;padding:6px 4px;gap:5px}
   .playbtn{min-height:50px;margin-top:11px}.keys{margin-top:8px}
 }
 @media(max-height:660px){
