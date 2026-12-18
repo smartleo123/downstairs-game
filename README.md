@@ -21,3 +21,16 @@
 選單裡可以開關背景音樂與音效震動。BGM 會隨深度加壓，越往下越緊張。
 
 直接開 `index.html` 就能玩。
+
+## 專案結構
+
+- `index.html` — 版面結構
+- `css/style.css` — 樣式
+- `js/config.js` — DOM 參照與遊戲參數
+- `js/audio.js` — 音效與程序化 BGM
+- `js/world.js` — 世界初始化、HUD、流程控制
+- `js/input.js` — 多點觸控與鍵盤輸入
+- `js/update.js` — 物理與遊戲邏輯更新
+- `js/render.js` — Canvas 繪製
+- `js/main.js` — 主迴圈
+- `tools/split-single-file.py` — 把單檔版重新拆成上述結構的腳本
