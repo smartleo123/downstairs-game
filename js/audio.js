@@ -162,6 +162,7 @@ var sfx={
   crack:function(){noise(0.07,0.1,1600);},
   spike:function(){tone(1560,880,0.14,"square",0.04);tone(2210,1240,0.1,"square",0.025,0.02);noise(0.08,0.08,3200);},
   breakP:function(){noise(0.3,0.16,900);tone(150,42,0.3,"triangle",0.08);},
+  heal:function(){tone(660,990,0.12,"sine",0.035);},
   mile:function(){tone(523,523,0.1,"triangle",0.06);tone(784,784,0.18,"triangle",0.06,0.1);buzz(25);},
   over:function(){tone(233,175,0.3,"triangle",0.08);tone(155,92,0.55,"triangle",0.08,0.24);buzz([90,60,140]);},
   start:function(){tone(262,392,0.14,"triangle",0.06);}

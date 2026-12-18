@@ -100,8 +100,6 @@ function setDiffUI(k){
     b.classList.toggle("sel",b.getAttribute("data-diff")===k);
   });
   diffVal.textContent=diff().label;
-  /* spike-plate legend row only exists in hard mode */
-  document.getElementById("legendSpike").hidden=(k!=="hard");
 }
 document.getElementById("diffBox").addEventListener("click",function(e){
   var btn=e.target.closest("button[data-diff]");if(!btn||state!=="ready")return;

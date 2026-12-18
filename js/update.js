@@ -22,11 +22,17 @@ function landOn(q){
     pl.standing=q;pl.vy=0;pl.airTime=0;
     if(q.type==="fragile"&&!q.triggered){q.triggered=true;q.standTime=0;sfx.crack();}
   }
-  /* HP never recovers: landing on any platform (spring included)
-     restores nothing — HP only drops, and resets on restart. */
   if(state!=="playing")return;   /* spike plate just killed the player */
   if(!q.visited){
     q.visited=true;landings++;floor++;
+    /* Original NS-SHAFT healing: first landing on a new platform
+       restores +1 HP (spring plates included, first touch only —
+       re-landing on a visited platform heals nothing). Spike
+       plates never heal. Capped at MAX_HP. */
+    if(q.type!=="spike"&&hp<MAX_HP){
+      hp++;sfx.heal();
+      floater(pl.x+pl.w/2,pl.y-16,"+1","#7ed957",19);
+    }
     if(floor%10===0){showToast("地下 "+floor+" 樓・捲速提升");sfx.mile();bgm.boost=0.18;}
   }
   updateHUD();
@@ -56,9 +62,6 @@ function update(dt){
     p=platforms[j];p.y-=scroll;
     if(p.squash>0)p.squash=Math.max(0,p.squash-dt*6);
     if(p.type==="beltL"||p.type==="beltR")p.spin+=dt*7*(p.type==="beltL"?-1:1);
-    if(!spikeWarned&&p.type==="spike"&&p.y>CEIL&&p.y<H-40){
-      spikeWarned=true;showToast("尖刺板！踩上扣 5 點");
-    }
     /* Once stepped on, a fragile plate collapses on schedule even
        if the player steps off. The old code only counted while
        standing, so re-landing on a half-timed plate broke it

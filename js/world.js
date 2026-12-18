@@ -72,7 +72,7 @@ function makePlatform(y,forceType,forceW,forceX){
 }
 function reset(){
   floor=1;hp=MAX_HP;invuln=0;shake=0;scrollDist=0;elapsed=0;runTime=0;
-  landings=0;platSeq=0;lastType="normal";startRamp=0;spikeWarned=false;bgm.boost=0;
+  landings=0;platSeq=0;lastType="normal";startRamp=0;bgm.boost=0;
   platforms=[];particles=[];debris=[];floaters=[];
   player={x:W/2-14,y:150,w:28,h:67,vx:0,vy:0,face:1,standing:null,
           airTime:0,runPhase:0,hurtFlash:0,landTimer:0,coyote:0,deadSpin:0};
@@ -89,7 +89,8 @@ var shownFloor=-1,shownHp=-1,shownSpeed=-1;
 function updateHUD(force){
   if(force||floor!==shownFloor){
     shownFloor=floor;floorVal.textContent=floor;
-    if(floor>best){best=floor;bestVal.textContent=best;}
+    if(floor>best){best=floor;bestVal.textContent=best;
+      var mb=document.getElementById("menuBestVal");if(mb)mb.textContent=best;}
   }
   var sl=speedLevel();
   if(force||sl!==shownSpeed){shownSpeed=sl;speedVal.textContent=sl;}
@@ -114,7 +115,7 @@ function dust(x,y,n,spread,color){
     life:0,max:rand(0.3,0.65),r:rand(1.6,3.8),color:color||"rgba(205,200,188,.75)"});
 }
 
-/* ================= Damage (HP never recovers) ================= */
+/* ================= Damage / healing (original NS-SHAFT) ================= */
 function hurt(amount,x,y,label){
   if(invuln>0||state!=="playing")return false;
   hp=Math.max(0,hp-amount);

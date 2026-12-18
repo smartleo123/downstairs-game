@@ -39,28 +39,20 @@
       <div class="card">
         <h1>小朋友下樓梯</h1>
         <div class="rule"></div>
-        <p>往下跳，別撞尖刺。<b>生命 12 點，扣了不回。</b></p>
         <div class="diff" id="diffBox" role="group" aria-label="難易度">
-          <button data-diff="normal" class="sel">普通<small>原版節奏</small></button>
-          <button data-diff="hard">困難<small>捲速快・有尖刺板</small></button>
-        </div>
-        <div class="legend">
-          <span><i class="sw sw-normal"></i><span>鋼板<small>安全站立</small></span></span>
-          <span><i class="sw sw-belt"></i><span>輸送帶<small>箭頭方向拖行</small></span></span>
-          <span><i class="sw sw-spring"></i><span>跳板<small>固定高度彈射</small></span></span>
-          <span><i class="sw sw-fragile"></i><span>鏽蝕板<small>踩上即將崩塌</small></span></span>
-          <span class="wide" id="legendSpike" hidden><i class="sw sw-spike"></i><span>尖刺板（僅困難模式）<small>踩上扣 5 點・被彈開</small></span></span>
+          <button data-diff="normal" class="sel">普通</button>
+          <button data-diff="hard">困難</button>
         </div>
         <div class="settings">
           <button class="toggle" id="bgmToggle" role="switch" aria-checked="true" aria-label="背景音樂開關">
-            <span class="tlab">背景音樂<small>BGM・隨深度加壓</small></span><span class="switch" aria-hidden="true"></span>
+            <span class="tlab">背景音樂</span><span class="switch" aria-hidden="true"></span>
           </button>
           <button class="toggle" id="sfxToggle" role="switch" aria-checked="true" aria-label="音效與震動開關">
-            <span class="tlab">音效震動<small>落點・尖刺・彈射</small></span><span class="switch" aria-hidden="true"></span>
+            <span class="tlab">音效震動</span><span class="switch" aria-hidden="true"></span>
           </button>
         </div>
         <button class="playbtn" id="startBtn">開始下降</button>
-        <div class="keys">按住畫面<b style="color:#e8e5de">左／右半邊</b>移動・鍵盤 <kbd>←</kbd> <kbd>→</kbd></div>
+        <div class="menubest">最佳 <b>B<span id="menuBestVal">1</span>F</b></div>
       </div>
     </div>
 
@@ -68,10 +60,9 @@
       <div class="card">
         <h2>暫停</h2>
         <div class="rule"></div>
-        <p>捲動暫停中，深呼吸。</p>
         <div class="settings">
           <button class="toggle" id="bgmTogglePause" role="switch" aria-checked="true" aria-label="背景音樂開關">
-            <span class="tlab">背景音樂<small>BGM・暫停時自動放緩</small></span><span class="switch" aria-hidden="true"></span>
+            <span class="tlab">背景音樂</span><span class="switch" aria-hidden="true"></span>
           </button>
         </div>
         <button class="playbtn" id="resumeBtn">繼續下降</button>
