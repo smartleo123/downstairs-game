@@ -1,5 +1,7 @@
 # 小朋友下樓梯
 
+🎮 線上遊玩：https://smartleo123.github.io/downstairs-game/
+
 平台不停往上捲，頭頂是尖刺。往下跳、踩穩每一層，盡量活得久一點。
 
 ## 玩法
