@@ -18,6 +18,7 @@
   html,body{height:100%}
   body{
     margin:0;color:var(--ink);overflow:hidden;user-select:none;-webkit-user-select:none;
+    overscroll-behavior:none;-webkit-touch-callout:none;
     font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
     background:
       radial-gradient(900px 520px at 50% -12%,rgba(255,107,44,.13),transparent 60%),
@@ -95,7 +96,7 @@
   }
   .overlay[hidden]{display:none}
   .card{
-    width:100%;max-width:372px;max-height:100%;overflow:auto;text-align:center;
+    width:100%;max-width:372px;max-height:100%;overflow:auto;text-align:center;touch-action:pan-y;
     background:linear-gradient(180deg,rgba(26,32,40,.97),rgba(14,18,23,.97));
     border:1px solid #3a454f;border-radius:14px;padding:22px 22px 18px;
     box-shadow:inset 0 3px 0 var(--accent),0 26px 60px rgba(0,0,0,.7);
@@ -191,7 +192,7 @@
     </div>
     <div class="iconbtns">
       <button class="iconbtn" id="pauseBtn" aria-label="暫停或繼續">❚❚</button>
-      <button class="iconbtn" id="soundBtn" aria-label="音效與震動開關">♪</button>
+      <button class="iconbtn" id="soundBtn" aria-label="音效與震動開關" aria-pressed="true">♪</button>
     </div>
   </div>
 
@@ -288,7 +289,7 @@
 
   var W=420,H=760,SCALE=1,DPR=1;   // logical W/H, px-per-logical-unit
   var state="ready";               // ready | playing | paused | over
-  var best=1,records=[],soundOn=true,bgmOn=true;
+  var best=1,prevBest=1,runSeq=0,records=[],soundOn=true,bgmOn=true;
   var player,platforms,particles,debris,floaters;
   var scrollDist,floor,hp,invuln,shake,timeMs,elapsed,runTime,landings,platSeq,lastType,toastTimer,startRamp,spikeWarned;
 
@@ -303,14 +304,41 @@
   function speedLevel(){return 1+Math.floor((floor-1)/10);}
 
   /* ================= Audio + haptics ================= */
-  var AC=null,noiseBuf=null;
+  var AC=null,noiseBuf=null,lastResumeTry=0;
   function audio(){
-    if(!AC){try{AC=new (window.AudioContext||window.webkitAudioContext)();}catch(e){}}
-    if(AC&&AC.state==="suspended")AC.resume();
+    if(!AC){
+      try{
+        AC=new (window.AudioContext||window.webkitAudioContext)();
+        /* "playback" session: game audio ignores the iPhone silent
+           switch (Safari 17+; no-op where unsupported) */
+        if(navigator.audioSession){try{navigator.audioSession.type="playback";}catch(e){}}
+        /* iOS puts the context in "interrupted" for calls / Siri /
+           lock screen. Pause the game so the player doesn't die
+           while the system owns the audio session. */
+        AC.onstatechange=function(){
+          if(AC.state==="interrupted"&&state==="playing")pauseGame();
+        };
+      }catch(e){AC=null;}
+    }
     return AC;
   }
+  /* Resume from ANY non-running state. The old code only resumed
+     "suspended", so after an iOS interruption ("interrupted") the
+     game stayed silent forever — no tap could bring sound back.
+     force=true on user gestures; background callers are throttled. */
+  function unlockAudio(force){
+    var ac=audio();if(!ac)return null;
+    if(ac.state!=="running"){
+      var now=Date.now();
+      if(force||now-lastResumeTry>1000){
+        lastResumeTry=now;
+        try{var pr=ac.resume();if(pr&&pr.catch)pr.catch(function(){});}catch(e){}
+      }
+    }
+    return ac;
+  }
   function tone(f0,f1,dur,type,vol,delay){
-    if(!soundOn||!audio())return;
+    if(!soundOn||!unlockAudio())return;
     var t=AC.currentTime+(delay||0),o=AC.createOscillator(),g=AC.createGain();
     o.type=type||"sine";o.frequency.setValueAtTime(f0,t);
     o.frequency.exponentialRampToValueAtTime(Math.max(20,f1),t+dur);
@@ -318,7 +346,7 @@
     o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+dur+0.03);
   }
   function noise(dur,vol,freq){
-    if(!soundOn||!audio())return;
+    if(!soundOn||!unlockAudio())return;
     if(!noiseBuf){
       noiseBuf=AC.createBuffer(1,AC.sampleRate*0.4,AC.sampleRate);
       var d=noiseBuf.getChannelData(0);
@@ -377,7 +405,7 @@
     return 74;
   }
   function bgmEnsureGraph(){
-    if(!audio())return false;
+    if(!unlockAudio())return false;
     if(!bgm.gain){
       bgm.filter=AC.createBiquadFilter();
       bgm.filter.type="lowpass";bgm.filter.frequency.value=5200;bgm.filter.Q.value=0.4;
@@ -476,6 +504,7 @@
   }
   function bgmSchedule(){
     if(!bgmOn||!bgm.started||!AC)return;
+    if(AC.state!=="running"){unlockAudio();return;}
     if(bgm.nextTime<AC.currentTime-0.25)bgm.nextTime=AC.currentTime+0.06;
     while(bgm.nextTime<AC.currentTime+0.14){
       bgm.boost=Math.max(0,bgm.boost-0.012);
@@ -507,7 +536,7 @@
     }
   }
   function bgmDuck(level){
-    if(bgm.gain&&AC&&bgm.started){
+    if(bgm.gain&&AC){
       bgm.gain.gain.setTargetAtTime(level,AC.currentTime,0.18);
     }
   }
@@ -528,10 +557,24 @@
   /* ================= World setup ================= */
   function resize(){
     var r=stage.getBoundingClientRect();
+    if(r.width<10||r.height<10)return;
+    var oldH=H;
     SCALE=r.width/VW;W=VW;H=r.height/SCALE;
     DPR=Math.min(2.5,window.devicePixelRatio||1);
     canvas.width=Math.round(r.width*DPR);canvas.height=Math.round(r.height*DPR);
-    if(player)player.x=clamp(player.x,WALL,W-WALL-player.w);
+    if(player){
+      player.x=clamp(player.x,WALL,W-WALL-player.w);
+      /* Anchor the world to the bottom edge so a height change
+         (rotate, browser chrome showing/hiding, split screen)
+         doesn't drop the player past the fall line or teleport
+         platforms. Never shove the player into the ceiling. */
+      var dy=H-oldH;
+      if(Math.abs(dy)>0.5){
+        if(dy<0)dy=Math.max(dy,(CEIL+8)-player.y);
+        player.y+=dy;
+        if(platforms)platforms.forEach(function(p){p.y+=dy;});
+      }
+    }
   }
   function pickType(){
     if(floor<5)return "normal";
@@ -584,7 +627,7 @@
   }
   function reset(){
     floor=1;hp=MAX_HP;invuln=0;shake=0;scrollDist=0;elapsed=0;runTime=0;
-    landings=0;platSeq=0;lastType="normal";startRamp=0;spikeWarned=false;
+    landings=0;platSeq=0;lastType="normal";startRamp=0;spikeWarned=false;bgm.boost=0;
     platforms=[];particles=[];debris=[];floaters=[];
     player={x:W/2-14,y:150,w:28,h:67,vx:0,vy:0,face:1,standing:null,
             airTime:0,runPhase:0,hurtFlash:0,landTimer:0,coyote:0,deadSpin:0};
@@ -640,41 +683,49 @@
 
   /* ================= Flow ================= */
   function startGame(){
-    audio();reset();state="playing";
+    unlockAudio(true);clearInput();prevBest=best;runSeq++;
+    reset();state="playing";
     startOverlay.hidden=true;pauseOverlay.hidden=true;overOverlay.hidden=true;
     sfx.start();bgmStart();
   }
   function toMenu(){
+    clearInput();runSeq++;
     reset();state="ready";
     startOverlay.hidden=false;pauseOverlay.hidden=true;overOverlay.hidden=true;
     bgmStart();
   }
   function pauseGame(){
-    if(state==="playing"){state="paused";pauseOverlay.hidden=false;bgmDuck(0.45);}
+    if(state==="playing"){state="paused";clearInput();pauseOverlay.hidden=false;bgmDuck(0.45);}
   }
   function resumeGame(){
-    if(state==="paused"){state="playing";pauseOverlay.hidden=true;audio();bgmStart();}
+    if(state==="paused"){state="playing";pauseOverlay.hidden=true;unlockAudio(true);bgmStart();}
   }
   function gameOver(reason){
     if(state==="over")return;
-    state="over";sfx.over();bgmEnding();shake=Math.max(shake,7);
+    state="over";clearInput();sfx.over();bgmEnding();shake=Math.max(shake,7);
     records.push(floor);records.sort(function(a,b){return b-a;});records=records.slice(0,5);
     document.getElementById("overTitle").textContent=reason==="fall"?"墜入深處":"被尖刺擊倒";
     document.getElementById("overFloor").textContent=floor;
     var mins=Math.floor(runTime/60),secs=Math.floor(runTime%60);
     document.getElementById("overMsg").innerHTML=
       "存活 <b>"+mins+":"+("0"+secs).slice(-2)+"</b>・踩穩 <b>"+landings+"</b> 層・"+
-      diff().label+"模式"+(floor>=best&&floor>1?"<br><b style='color:#ffb03d'>新紀錄！</b>":"");
+      diff().label+"模式"+(floor>prevBest&&floor>1?"<br><b style='color:#ffb03d'>新紀錄！</b>":"");
     var html="<div style='border:0;color:#9aa3ad;font-size:11px;letter-spacing:.3em'>本次最佳五名</div>";
+    var recIdx=records.indexOf(floor);
     records.forEach(function(r,idx){
-      html+="<div"+(r===floor?" class='me'":"")+"><span>第 "+(idx+1)+" 名</span><span>B"+r+" F</span></div>";
+      html+="<div"+(idx===recIdx?" class='me'":"")+"><span>第 "+(idx+1)+" 名</span><span>B"+r+" F</span></div>";
     });
     document.getElementById("records").innerHTML=html;
-    setTimeout(function(){if(state==="over")overOverlay.hidden=false;},520);
+    var overSeq=runSeq;
+    setTimeout(function(){if(state==="over"&&overSeq===runSeq)overOverlay.hidden=false;},520);
   }
 
   /* ================= Input: multi-touch, last-press wins ================= */
   var pointers=new Map(),seq=0,keyStack=[];
+  /* Drop every held touch/key. Without this, pausing (or dying)
+     while holding the screen left a stale pointer in the map and
+     the character kept running on resume with no finger down. */
+  function clearInput(){pointers.clear();keyStack=[];syncCues();}
   function inputDir(){
     var bestSeq=-1,dir=0;
     pointers.forEach(function(p){if(p.seq>bestSeq){bestSeq=p.seq;dir=p.side;}});
@@ -729,11 +780,29 @@
     }
   });
   window.addEventListener("keyup",function(e){
+    /* Space activates a focused button on keyUP. Without this,
+       clicking a difficulty/toggle button then pressing Space to
+       start also re-clicked that button mid-game (resetting the
+       run). Buttons also blur themselves after click, below. */
+    if(e.key===" ")e.preventDefault();
     var d=keyDir(e.key);
     if(d!==0){keyStack=keyStack.filter(function(v){return v!==d;});syncCues();}
   });
-  document.addEventListener("visibilitychange",function(){if(document.hidden)pauseGame();});
-  window.addEventListener("blur",function(){pointers.clear();keyStack=[];syncCues();});
+  document.addEventListener("click",function(e){
+    var b=e.target.closest?e.target.closest("button"):null;
+    if(b)b.blur();
+  });
+  document.addEventListener("visibilitychange",function(){
+    if(document.hidden){
+      clearInput();pauseGame();bgmDuck(0.0001);
+    }else{
+      unlockAudio();
+      if(bgmOn&&bgm.started)bgmDuck(state==="paused"?0.45:0.9);
+    }
+  });
+  window.addEventListener("blur",function(){clearInput();pauseGame();});
+  window.addEventListener("pagehide",function(){clearInput();pauseGame();});
+  window.addEventListener("pageshow",function(){unlockAudio();});
 
   function setDiffUI(k){
     diffKey=k;
@@ -745,7 +814,7 @@
     document.getElementById("legendSpike").hidden=(k!=="hard");
   }
   document.getElementById("diffBox").addEventListener("click",function(e){
-    var btn=e.target.closest("button[data-diff]");if(!btn)return;
+    var btn=e.target.closest("button[data-diff]");if(!btn||state!=="ready")return;
     setDiffUI(btn.getAttribute("data-diff"));
     reset();tone(440,560,0.07,"sine",0.04);
   });
@@ -766,15 +835,16 @@
     sfxToggle.setAttribute("aria-checked",soundOn?"true":"false");
     soundBtn.textContent=soundOn?"♪":"✕";
     soundBtn.classList.toggle("off",!soundOn);
+    soundBtn.setAttribute("aria-pressed",soundOn?"true":"false");
   }
   function setBgm(on){
     bgmOn=on;syncToggles();
-    if(on){if(state!=="over")bgmStart();}
+    if(on){unlockAudio(true);if(state!=="over")bgmStart();}
     else bgmStop(0.03);
   }
   function setSfx(on){
     soundOn=on;syncToggles();
-    if(on)tone(523,659,0.09,"sine",0.05);
+    if(on){unlockAudio(true);tone(523,659,0.09,"sine",0.05);}
   }
   bgmToggles.forEach(function(b){
     b.addEventListener("click",function(){setBgm(!bgmOn);});
@@ -783,14 +853,19 @@
   soundBtn.addEventListener("click",function(){setSfx(!soundOn);});
   syncToggles();
   setDiffUI(diffKey);
-  /* iOS Safari: AudioContext may only start after a user gesture, so the
-     menu loop begins on the first tap/key anywhere (not on page load). */
-  window.addEventListener("pointerdown",function(){
+  /* iOS Safari: AudioContext may only start/resume after a user
+     gesture, and the system can interrupt it at any time (call,
+     Siri, lock screen, switching apps). So EVERY gesture re-checks
+     and resumes the context — the old code only did this before
+     BGM had started, leaving the game permanently silent after an
+     interruption. touchend covers older iOS resume quirks. */
+  function gestureUnlock(){
+    unlockAudio(true);
     if(bgmOn&&!bgm.started&&state!=="over")bgmStart();
-  });
-  window.addEventListener("keydown",function(){
-    if(bgmOn&&!bgm.started&&state!=="over")bgmStart();
-  });
+  }
+  window.addEventListener("pointerdown",gestureUnlock);
+  window.addEventListener("keydown",gestureUnlock);
+  window.addEventListener("touchend",gestureUnlock,{passive:true});
 
   /* ================= Update ================= */
   function landOn(q){
@@ -817,6 +892,7 @@
     }
     /* HP never recovers: landing on any platform (spring included)
        restores nothing — HP only drops, and resets on restart. */
+    if(state!=="playing")return;   /* spike plate just killed the player */
     if(!q.visited){
       q.visited=true;landings++;floor++;
       if(floor%10===0){showToast("地下 "+floor+" 樓・捲速提升");sfx.mile();bgm.boost=0.18;}
@@ -850,6 +926,17 @@
       if(p.type==="beltL"||p.type==="beltR")p.spin+=dt*7*(p.type==="beltL"?-1:1);
       if(!spikeWarned&&p.type==="spike"&&p.y>CEIL&&p.y<H-40){
         spikeWarned=true;showToast("尖刺板！踩上扣 5 點");
+      }
+      /* Once stepped on, a fragile plate collapses on schedule even
+         if the player steps off. The old code only counted while
+         standing, so re-landing on a half-timed plate broke it
+         instantly with no warning shake. */
+      if(p.type==="fragile"&&p.triggered&&!p.broken){
+        p.standTime+=dt;
+        if(p.standTime>=0.62){
+          if(pl.standing===p){pl.standing=null;pl.vy=40;pl.airTime=0;}
+          breakPlatform(p);continue;
+        }
       }
       if(p.y+p.h<CEIL-26)platforms.splice(j,1);
     }
@@ -886,13 +973,6 @@
         pl.standing=null;pl.vy=0;pl.airTime=0;pl.coyote=0.09;
       }else{
         pl.y=sp.y-pl.h;pl.vy=0;
-        if(sp.type==="fragile"&&sp.triggered){
-          sp.standTime+=dt;
-          if(sp.standTime>=0.62){
-            pl.standing=null;pl.vy=40;pl.airTime=0;
-            breakPlatform(sp);
-          }
-        }
       }
     }
     if(!pl.standing){
@@ -1060,10 +1140,10 @@
       ctx.beginPath();ctx.moveTo(sx+15,9);ctx.lineTo(sx+30,0);ctx.lineTo(sx+45,0);ctx.lineTo(sx+30,9);ctx.closePath();ctx.fill();
     }
     ctx.restore();
-    /* spikes */
+    /* spikes (one shared gradient, not one per spike per frame) */
+    var sg=ctx.createLinearGradient(0,CEIL-14,0,CEIL+2);
+    sg.addColorStop(0,"#98a4b0");sg.addColorStop(1,"#d7dee6");
     for(var x=WALL;x<W-WALL;x+=16){
-      var sg=ctx.createLinearGradient(x,CEIL-14,x,CEIL+2);
-      sg.addColorStop(0,"#98a4b0");sg.addColorStop(1,"#d7dee6");
       ctx.fillStyle=sg;
       ctx.beginPath();ctx.moveTo(x,CEIL-14);ctx.lineTo(x+8,CEIL+2);ctx.lineTo(x+8,CEIL-14);ctx.closePath();ctx.fill();
       ctx.fillStyle="#46505b";
@@ -1384,6 +1464,7 @@
     ctx.globalAlpha=1;
   }
 
+  var vigCache=null;
   function draw(){
     ctx.setTransform(DPR*SCALE,0,0,DPR*SCALE,0,0);
     if(shake>0)ctx.translate(rand(-shake,shake),rand(-shake,shake));
@@ -1397,15 +1478,21 @@
     });
     drawRunner();
     drawCeiling();
-    /* vignette + low-HP pulse */
-    var vg=ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*0.44,W/2,H/2,Math.max(W,H)*0.8);
-    vg.addColorStop(0,"rgba(0,0,0,0)");vg.addColorStop(1,"rgba(0,0,0,.42)");
-    ctx.fillStyle=vg;ctx.fillRect(0,0,W,H);
+    /* vignette + low-HP pulse (gradients cached per stage size;
+       the low-HP one uses globalAlpha for the pulse instead of
+       rebuilding the gradient every frame) */
+    if(!vigCache||vigCache.w!==W||vigCache.h!==H){
+      var vg2=ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*0.44,W/2,H/2,Math.max(W,H)*0.8);
+      vg2.addColorStop(0,"rgba(0,0,0,0)");vg2.addColorStop(1,"rgba(0,0,0,.42)");
+      var rg2=ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*0.42,W/2,H/2,Math.max(W,H)*0.78);
+      rg2.addColorStop(0,"rgba(200,25,40,0)");rg2.addColorStop(1,"rgba(200,25,40,1)");
+      vigCache={w:W,h:H,vg:vg2,rg:rg2};
+    }
+    ctx.fillStyle=vigCache.vg;ctx.fillRect(0,0,W,H);
     if(state==="playing"&&hp<=4&&hp>0){
-      var pulse=0.1+0.09*Math.sin(timeMs*0.009);
-      var rg=ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*0.42,W/2,H/2,Math.max(W,H)*0.78);
-      rg.addColorStop(0,"rgba(200,25,40,0)");rg.addColorStop(1,"rgba(200,25,40,"+pulse+")");
-      ctx.fillStyle=rg;ctx.fillRect(0,0,W,H);
+      ctx.globalAlpha=0.1+0.09*Math.sin(timeMs*0.009);
+      ctx.fillStyle=vigCache.rg;ctx.fillRect(0,0,W,H);
+      ctx.globalAlpha=1;
     }
     particles.forEach(function(p){
       ctx.globalAlpha=Math.max(0,1-p.life/p.max);
@@ -1434,7 +1521,7 @@
     if(state==="playing"){
       acc+=dt;
       var guard=0;
-      while(acc>=STEP&&guard<8){update(STEP);acc-=STEP;guard++;}
+      while(acc>=STEP&&guard<8&&state==="playing"){update(STEP);acc-=STEP;guard++;}
       if(guard>=8)acc=0;
     }else if(state==="ready"){
       /* idle drift behind the menu card */
@@ -1444,7 +1531,7 @@
       if(last&&last.y<H-30)platforms.push(makePlatform(H+40));
       platforms=platforms.filter(function(p){return p.y+p.h>CEIL-20;});
       if(player.standing)player.y=player.standing.y-player.h;
-      if(player.y<CEIL+70)reset();
+      if(player.y<CEIL+70||player.y>H-40)reset();
       updateFx(dt);
     }else if(state==="over"){
       if(player.y<H+80){player.vy=Math.min(MAX_FALL,player.vy+GRAVITY*dt);player.y+=player.vy*dt;}
@@ -1462,6 +1549,8 @@
     state:function(){return{state:state,floor:floor,hp:hp,best:best,diff:diffKey,invuln:invuln,
       x:player.x,y:player.y,vx:player.vx,vy:player.vy,
       standing:!!player.standing,platforms:platforms.length,
+      soundOn:soundOn,bgmOn:bgmOn,pointers:pointers.size,keys:keyStack.length,
+      ctxState:AC?AC.state:null,records:records.slice(),
       plats:platforms.map(function(p){return{x:p.x,y:p.y,w:p.w,type:p.type,visited:p.visited};}),
       types:platforms.map(function(p){return p.type;})};},
     start:startGame,
