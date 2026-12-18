@@ -1,27 +1,52 @@
 /* 小朋友下樓梯 — audio.js（由 tools/split-single-file.py 從單檔拆出） */
 /* ================= Audio + haptics ================= */
 var AC=null,noiseBuf=null,lastResumeTry=0;
+/* Recovery state. Switching away (app/tab/lock) interrupts the
+   context and ducks BGM gain to ~0; coming back must undo ALL of
+   that. The previous fix only restored gain inside the
+   visibilitychange handler and only called bgmStart from a
+   gesture when bgm.started was false — but started stays true
+   across a background trip, so if the foreground event was
+   missed, its non-gesture resume() was refused by iOS, or the
+   gain automation landed on a frozen clock, sound never came
+   back no matter what the player tapped. Now: any backgrounding
+   or interruption sets audioRecoveryNeeded, foreground events
+   attempt recovery, and the first user gesture guarantees it —
+   resume + gain restore + scheduler realign + timer check, and
+   if resume() is stuck (a known iOS interrupted-state failure
+   where the promise never settles or settles without running),
+   the AudioContext is rebuilt from scratch. */
+var audioRecoveryNeeded=false,audioStuck=false;
+var rebuildCooldownUntil=0,resumeWatchdog=null;
 function audio(){
   if(!AC){
     try{
-      AC=new (window.AudioContext||window.webkitAudioContext)();
+      var ctx=new (window.AudioContext||window.webkitAudioContext)();
+      AC=ctx;
       /* "playback" session: game audio ignores the iPhone silent
          switch (Safari 17+; no-op where unsupported) */
       if(navigator.audioSession){try{navigator.audioSession.type="playback";}catch(e){}}
       /* iOS puts the context in "interrupted" for calls / Siri /
-         lock screen. Pause the game so the player doesn't die
-         while the system owns the audio session. */
-      AC.onstatechange=function(){
-        if(AC.state==="interrupted"&&state==="playing")pauseGame();
+         lock screen / app switching. Pause the game so the player
+         doesn't die while the system owns the audio session, and
+         flag recovery so foreground/gesture paths restore sound. */
+      ctx.onstatechange=function(){
+        if(AC!==ctx)return;
+        if(ctx.state==="interrupted"){
+          audioRecoveryNeeded=true;
+          if(state==="playing")pauseGame();
+        }else if(ctx.state==="suspended"){
+          audioRecoveryNeeded=true;
+        }else if(ctx.state==="running"){
+          finishRecovery();
+        }
       };
     }catch(e){AC=null;}
   }
   return AC;
 }
-/* Resume from ANY non-running state. The old code only resumed
-   "suspended", so after an iOS interruption ("interrupted") the
-   game stayed silent forever — no tap could bring sound back.
-   force=true on user gestures; background callers are throttled. */
+/* Resume from ANY non-running state. force=true on user gestures;
+   background callers are throttled. */
 function unlockAudio(force){
   var ac=audio();if(!ac)return null;
   if(ac.state!=="running"){
@@ -32,6 +57,81 @@ function unlockAudio(force){
     }
   }
   return ac;
+}
+function bgmNeedsRepair(){
+  if(!bgmOn||state==="over")return false;
+  if(!bgm.started||!bgm.timer||!bgm.gain)return true;
+  if(bgm.gain.gain.value<0.01)return true;   // ducked to ~0 and never restored
+  if(AC&&(bgm.nextTime<AC.currentTime-0.25||bgm.nextTime>AC.currentTime+0.6))return true;
+  return false;
+}
+function finishRecovery(){
+  if(document.hidden)return;   // stay flagged; foreground/gesture completes it
+  var need=audioRecoveryNeeded||bgmNeedsRepair();
+  audioRecoveryNeeded=false;audioStuck=false;
+  /* bgmStart is the repairing kind: restores gain, ensures the
+     scheduler timer exists, realigns nextTime to currentTime. */
+  if(need&&bgmOn&&state!=="over")bgmStart();
+}
+function armStuckWatchdog(ac){
+  clearTimeout(resumeWatchdog);
+  resumeWatchdog=setTimeout(function(){
+    if(AC===ac&&ac.state!=="running"&&!document.hidden){
+      /* Gesture resume didn't take: context is stuck. Rebuild
+         now; if this delayed resume is refused for not being
+         inside the gesture, audioRecoveryNeeded stays set and
+         the next gesture resumes the fresh context in-gesture. */
+      audioStuck=true;
+      rebuildAudio();
+    }
+  },450);
+}
+function rebuildAudio(){
+  var now=Date.now();
+  if(now<rebuildCooldownUntil)return;
+  rebuildCooldownUntil=now+1500;
+  audioStuck=false;
+  var old=AC;AC=null;noiseBuf=null;
+  if(bgm.timer){clearInterval(bgm.timer);bgm.timer=null;}
+  bgm.started=false;bgm.gain=null;bgm.filter=null;
+  if(old){
+    try{old.onstatechange=null;}catch(e){}
+    try{var cp=old.close();if(cp&&cp.catch)cp.catch(function(){});}catch(e){}
+  }
+  var ac=audio();
+  if(!ac){audioRecoveryNeeded=true;return;}
+  audioRecoveryNeeded=true;
+  try{var pr=ac.resume();if(pr&&pr.catch)pr.catch(function(){});}catch(e){}
+  if(ac.state==="running")finishRecovery();
+  else if(bgmOn&&state!=="over")bgmStart();
+}
+/* The one recovery entry point. Foreground events call it with
+   fromGesture=false (resume may be refused outside a gesture —
+   the flag stays set); every user gesture calls it with true,
+   which guarantees sound: healthy state is a cheap no-op, a
+   flagged/broken state gets fully repaired, a stuck context is
+   rebuilt synchronously inside the gesture. */
+function recoverAudio(fromGesture){
+  var ac=audio();if(!ac)return;
+  if(ac.state==="running"){
+    audioStuck=false;
+    if(audioRecoveryNeeded||bgmNeedsRepair())finishRecovery();
+    return;
+  }
+  if(fromGesture&&audioStuck){
+    rebuildAudio();
+    ac=AC;if(!ac)return;
+    if(ac.state==="running"){finishRecovery();return;}
+  }
+  var pr=null;
+  try{pr=ac.resume();}catch(e){}
+  if(pr&&pr.then){
+    pr.then(function(){
+      if(AC===ac&&ac.state==="running"){audioStuck=false;finishRecovery();}
+      else if(fromGesture)armStuckWatchdog(ac);
+    },function(){if(fromGesture)armStuckWatchdog(ac);});
+  }
+  if(fromGesture)armStuckWatchdog(ac);
 }
 function tone(f0,f1,dur,type,vol,delay){
   if(!soundOn||!unlockAudio())return;
@@ -200,8 +300,16 @@ function bgmScheduleStep(step,t){
 }
 function bgmSchedule(){
   if(!bgmOn||!bgm.started||!AC)return;
-  if(AC.state!=="running"){unlockAudio();return;}
-  if(bgm.nextTime<AC.currentTime-0.25)bgm.nextTime=AC.currentTime+0.06;
+  /* Don't spam resume() from the scheduler: outside a gesture
+     iOS refuses it anyway. Flag recovery instead — foreground
+     events and the next gesture do the actual repair. */
+  if(AC.state!=="running"){audioRecoveryNeeded=true;return;}
+  /* Realign if the schedule fell behind (timers throttled while
+     the clock ran) or jumped into the far future (clock froze
+     or reset across an interruption) — either way the notes
+     would be inaudible. Legit nextTime is never >0.35s ahead. */
+  if(bgm.nextTime<AC.currentTime-0.25||bgm.nextTime>AC.currentTime+0.6)
+    bgm.nextTime=AC.currentTime+0.06;
   while(bgm.nextTime<AC.currentTime+0.14){
     bgm.boost=Math.max(0,bgm.boost-0.012);
     bgm.intensity+=(bgmTargetIntensity()-bgm.intensity)*0.07;
@@ -211,6 +319,13 @@ function bgmSchedule(){
     bgm.step=(bgm.step+1)%64;
   }
 }
+/* Idempotent and repairing: safe to call when BGM is already
+   running. Always restores gain (a background trip ducks it to
+   ~0), ensures the scheduler timer actually exists even if
+   started was left true, and realigns a stale/far-future
+   nextTime. The old version only did this on the !started
+   transition, so a background trip left started=true with
+   gain at ~0 and no path ever repaired it. */
 function bgmStart(){
   if(!bgmOn||!bgmEnsureGraph())return;
   var now=AC.currentTime;
@@ -218,9 +333,11 @@ function bgmStart(){
   bgm.gain.gain.setTargetAtTime(state==="paused"?0.45:0.9,now,0.14);
   if(!bgm.started){
     bgm.started=true;bgm.step=0;bgm.nextTime=now+0.06;
-    bgm.timer=setInterval(bgmSchedule,27);
-    bgmSchedule();
+  }else if(bgm.nextTime<now-0.25||bgm.nextTime>now+0.6){
+    bgm.nextTime=now+0.06;
   }
+  if(!bgm.timer)bgm.timer=setInterval(bgmSchedule,27);
+  bgmSchedule();
 }
 function bgmStop(fade){
   if(bgm.timer){clearInterval(bgm.timer);bgm.timer=null;}

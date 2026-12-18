@@ -128,7 +128,7 @@ function hurt(amount,x,y,label){
 
 /* ================= Flow ================= */
 function startGame(){
-  unlockAudio(true);clearInput();prevBest=best;runSeq++;
+  recoverAudio(true);clearInput();prevBest=best;runSeq++;
   reset();state="playing";
   startOverlay.hidden=true;pauseOverlay.hidden=true;overOverlay.hidden=true;
   sfx.start();bgmStart();
@@ -143,7 +143,7 @@ function pauseGame(){
   if(state==="playing"){state="paused";clearInput();pauseOverlay.hidden=false;bgmDuck(0.45);}
 }
 function resumeGame(){
-  if(state==="paused"){state="playing";pauseOverlay.hidden=true;unlockAudio(true);bgmStart();}
+  if(state==="paused"){state="playing";pauseOverlay.hidden=true;recoverAudio(true);bgmStart();}
 }
 function gameOver(reason){
   if(state==="over")return;

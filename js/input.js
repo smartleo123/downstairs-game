@@ -71,17 +71,28 @@ document.addEventListener("click",function(e){
   var b=e.target.closest?e.target.closest("button"):null;
   if(b)b.blur();
 });
+/* Backgrounding (app switch / tab switch / lock / bfcache):
+   flag recovery, pause, duck. Foregrounding attempts recovery
+   immediately, but iOS often refuses resume() outside a user
+   gesture — the flag stays set and the first tap completes it
+   (see gestureUnlock). Events differ across Safari and embedded
+   WebViews, so listen to all of them; recoverAudio is a no-op
+   when everything is already healthy. */
 document.addEventListener("visibilitychange",function(){
   if(document.hidden){
-    clearInput();pauseGame();bgmDuck(0.0001);
+    audioRecoveryNeeded=true;clearInput();pauseGame();bgmDuck(0.0001);
   }else{
-    unlockAudio();
-    if(bgmOn&&bgm.started)bgmDuck(state==="paused"?0.45:0.9);
+    recoverAudio(false);
   }
 });
-window.addEventListener("blur",function(){clearInput();pauseGame();});
-window.addEventListener("pagehide",function(){clearInput();pauseGame();});
-window.addEventListener("pageshow",function(){unlockAudio();});
+window.addEventListener("blur",function(){
+  audioRecoveryNeeded=true;clearInput();pauseGame();
+});
+window.addEventListener("focus",function(){recoverAudio(false);});
+window.addEventListener("pagehide",function(){
+  audioRecoveryNeeded=true;clearInput();pauseGame();bgmDuck(0.0001);
+});
+window.addEventListener("pageshow",function(){recoverAudio(false);});
 
 function setDiffUI(k){
   diffKey=k;
@@ -118,12 +129,12 @@ function syncToggles(){
 }
 function setBgm(on){
   bgmOn=on;syncToggles();
-  if(on){unlockAudio(true);if(state!=="over")bgmStart();}
+  if(on){recoverAudio(true);if(state!=="over")bgmStart();}
   else bgmStop(0.03);
 }
 function setSfx(on){
   soundOn=on;syncToggles();
-  if(on){unlockAudio(true);tone(523,659,0.09,"sine",0.05);}
+  if(on){recoverAudio(true);tone(523,659,0.09,"sine",0.05);}
 }
 bgmToggles.forEach(function(b){
   b.addEventListener("click",function(){setBgm(!bgmOn);});
@@ -132,16 +143,15 @@ sfxToggle.addEventListener("click",function(){setSfx(!soundOn);});
 soundBtn.addEventListener("click",function(){setSfx(!soundOn);});
 syncToggles();
 setDiffUI(diffKey);
-/* iOS Safari: AudioContext may only start/resume after a user
-   gesture, and the system can interrupt it at any time (call,
-   Siri, lock screen, switching apps). So EVERY gesture re-checks
-   and resumes the context — the old code only did this before
-   BGM had started, leaving the game permanently silent after an
-   interruption. touchend covers older iOS resume quirks. */
-function gestureUnlock(){
-  unlockAudio(true);
-  if(bgmOn&&!bgm.started&&state!=="over")bgmStart();
-}
+/* EVERY gesture is a recovery opportunity: first tap after
+   returning to the page must bring sound back even if the
+   foreground events were missed or their resume() was refused.
+   recoverAudio(true) is a cheap no-op when audio is healthy,
+   so movement taps during play cost nothing. click is included
+   for WebViews that synthesize it without pointer events;
+   touchend covers older iOS resume quirks. */
+function gestureUnlock(){recoverAudio(true);}
 window.addEventListener("pointerdown",gestureUnlock);
 window.addEventListener("keydown",gestureUnlock);
 window.addEventListener("touchend",gestureUnlock,{passive:true});
+window.addEventListener("click",gestureUnlock);
